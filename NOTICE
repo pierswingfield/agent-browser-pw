@@ -1,0 +1,7 @@
+This project builds on, and downloads at build time:
+
+- neko (https://github.com/m1k1o/neko), Apache License 2.0. viewer/patch.py modifies its web client during the image build.
+- Playwright MCP (https://github.com/microsoft/playwright-mcp), Apache License 2.0. browser/tools.json contains its tool descriptions.
+- Playwright (https://github.com/microsoft/playwright), Apache License 2.0. browser/seccomp_profile.json is based on its Docker seccomp profile.
+- Camoufox (https://github.com/daijro/camoufox), Mozilla Public License 2.0.
+- Caddy (https://github.com/caddyserver/caddy), Apache License 2.0.

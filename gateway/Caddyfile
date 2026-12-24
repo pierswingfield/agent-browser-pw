@@ -1,0 +1,27 @@
+# One address for all viewers: /b1/ to /b3/, plus each slot's field positions.
+{
+	admin off
+	auto_https off
+}
+:8080 {
+	redir /b1 /b1/
+	redir /b2 /b2/
+	redir /b3 /b3/
+	@fields path_regexp slot ^/b([1-3])/fields$
+	handle @fields {
+		rewrite * /{re.slot.1}/fields
+		reverse_proxy browser:6080
+	}
+	handle_path /b1/* {
+		reverse_proxy viewer-1:8080
+	}
+	handle_path /b2/* {
+		reverse_proxy viewer-2:8080
+	}
+	handle_path /b3/* {
+		reverse_proxy viewer-3:8080
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

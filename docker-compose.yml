@@ -1,0 +1,120 @@
+# One browser container (MCP server plus three displays), one viewer per display, and a gateway that gives the viewers one address.
+name: agent-browser-pw
+
+x-viewer: &viewer
+  build: ./viewer
+  image: agent-browser-pw-viewer
+  restart: unless-stopped
+  depends_on: { browser: { condition: service_healthy } }
+  ipc: service:browser  # screen capture needs shared memory with the browser's displays
+  mem_limit: 768m
+  cpus: 1.2
+
+x-viewer-env: &viewer-env
+  NEKO_DESKTOP_INPUT_ENABLED: "false"  # no touch device: swipes reach sites as an ordinary mouse wheel
+  NEKO_MEMBER_MULTIUSER_ADMIN_PASSWORD: ${VIEWER_PASSWORD:?set VIEWER_PASSWORD in .env}
+  NEKO_MEMBER_MULTIUSER_USER_PASSWORD: ${VIEWER_PASSWORD}
+  NEKO_SESSION_FILE: /sessions/sessions.json
+  NEKO_SESSION_COOKIE_EXPIRATION: 720h
+  NEKO_SESSION_IMPLICIT_HOSTING: "true"
+  NEKO_SERVER_PROXY: "true"
+  NEKO_WEBRTC_ICELITE: "true"
+  NEKO_WEBRTC_NAT1TO1: ${WEBRTC_IP:-127.0.0.1}
+
+services:
+  browser:
+    build: ./browser
+    image: agent-browser-pw
+    init: true
+    ipc: shareable
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt: ["seccomp:./browser/seccomp_profile.json"]  # lets Firefox use its own sandbox
+    shm_size: 512mb
+    mem_limit: ${BROWSER_MEMORY:-3g}
+    cpus: 1.5
+    environment:
+      VIEWER_URL: ${VIEWER_URL:-http://localhost:8444}
+      BROWSER_ENGINE: ${BROWSER_ENGINE:-camoufox}
+      BROWSER_LOCALE: ${BROWSER_LOCALE:-en-US}
+      BROWSER_TIMEZONE: ${BROWSER_TIMEZONE:-UTC}
+      TZ: ${BROWSER_TIMEZONE:-UTC}
+      BROWSER_PROXY_SERVER: ${BROWSER_PROXY_SERVER:-}
+      BROWSER_PROXY_BYPASS: ${BROWSER_PROXY_BYPASS:-localhost,127.0.0.1,.local}
+      MAX_PROJECTS: ${MAX_PROJECTS:-3}
+      SESSION_IDLE_TIMEOUT_S: ${SESSION_IDLE_TIMEOUT_S:-1800}
+      MIN_CALL_INTERVAL_MS: ${MIN_CALL_INTERVAL_MS:-250}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,browser}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+      ALLOW_UNSAFE_CODE: ${ALLOW_UNSAFE_CODE:-false}
+    volumes:
+      - ${PROFILES:-profiles}:/data/profiles
+      - x11:/tmp/.X11-unix
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=512m,mode=1777"]
+    ports: ["127.0.0.1:${MCP_PORT:-8931}:8931"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8931/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [browser]
+    mem_limit: 128m
+    volumes: ["./gateway/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["127.0.0.1:${VIEWER_PORT:-8444}:8080"]
+
+  viewer-1:
+    <<: *viewer
+    environment:
+      <<: *viewer-env
+      DISPLAY: ":110"
+      NEKO_DESKTOP_DISPLAY: ":110"
+      NEKO_CAPTURE_VIDEO_DISPLAY: ":110"
+      NEKO_SESSION_COOKIE_NAME: AGENT_BROWSER_1
+      NEKO_WEBRTC_UDPMUX: ${WEBRTC_PORT_1:-52111}
+      NEKO_WEBRTC_TCPMUX: ${WEBRTC_PORT_1:-52111}
+    volumes: ["x11:/tmp/.X11-unix", "viewer-1:/sessions"]
+    ports:
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_1:-52111}:${WEBRTC_PORT_1:-52111}/udp"
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_1:-52111}:${WEBRTC_PORT_1:-52111}/tcp"
+
+  viewer-2:
+    <<: *viewer
+    environment:
+      <<: *viewer-env
+      DISPLAY: ":111"
+      NEKO_DESKTOP_DISPLAY: ":111"
+      NEKO_CAPTURE_VIDEO_DISPLAY: ":111"
+      NEKO_SESSION_COOKIE_NAME: AGENT_BROWSER_2
+      NEKO_WEBRTC_UDPMUX: ${WEBRTC_PORT_2:-52112}
+      NEKO_WEBRTC_TCPMUX: ${WEBRTC_PORT_2:-52112}
+    volumes: ["x11:/tmp/.X11-unix", "viewer-2:/sessions"]
+    ports:
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_2:-52112}:${WEBRTC_PORT_2:-52112}/udp"
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_2:-52112}:${WEBRTC_PORT_2:-52112}/tcp"
+
+  viewer-3:
+    <<: *viewer
+    environment:
+      <<: *viewer-env
+      DISPLAY: ":112"
+      NEKO_DESKTOP_DISPLAY: ":112"
+      NEKO_CAPTURE_VIDEO_DISPLAY: ":112"
+      NEKO_SESSION_COOKIE_NAME: AGENT_BROWSER_3
+      NEKO_WEBRTC_UDPMUX: ${WEBRTC_PORT_3:-52113}
+      NEKO_WEBRTC_TCPMUX: ${WEBRTC_PORT_3:-52113}
+    volumes: ["x11:/tmp/.X11-unix", "viewer-3:/sessions"]
+    ports:
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_3:-52113}:${WEBRTC_PORT_3:-52113}/udp"
+      - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_3:-52113}:${WEBRTC_PORT_3:-52113}/tcp"
+
+volumes:
+  profiles:
+  x11:
+  viewer-1:
+  viewer-2:
+  viewer-3:
