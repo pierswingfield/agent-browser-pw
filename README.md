@@ -6,7 +6,7 @@ Agents drive it over [MCP](https://modelcontextprotocol.io). When a site needs y
 
 - **Full browser control over MCP:** the [Playwright MCP](https://github.com/microsoft/playwright-mcp) tools (navigate, click, type, snapshot, screenshot and so on).
 - **Handover:** a private live view of the same browser, for logins, codes, or checking the agent's work.
-- **Works with phone password managers:** real input fields sit over the page's own fields, so your keyboard and password manager open as normal.
+- **Works with phone password managers:** real input fields sit over the page's own fields, so your keyboard and password manager open as normal, for logins, one-time codes and payment cards.
 - **Multiple profiles:** each named project gets its own browser, cookies, logins and fingerprint. Up to three run at once.
 - **SOCKS5 proxy:** send browser traffic through a residential connection, such as a small proxy at home.
 - **[Camoufox](https://camoufox.com) by default,** a Firefox build with a consistent fingerprint. Stock Firefox is also included.
@@ -123,4 +123,8 @@ agent ── MCP :8931 ──► browser   one MCP server, up to three browsers,
 you ─── HTTPS :8444 ─► gateway ─► viewer-1..3   live view and input (neko)
 ```
 
-Built on [neko](https://github.com/m1k1o/neko), [Camoufox](https://github.com/daijro/camoufox) and [Playwright MCP](https://github.com/microsoft/playwright-mcp). See [NOTICE](NOTICE).
+Built on [neko](https://github.com/m1k1o/neko), [Camoufox](https://github.com/daijro/camoufox) and [Playwright MCP](https://github.com/microsoft/playwright-mcp).
+
+## Licence
+
+[MIT](LICENSE). The projects it builds on have their own licences: see [NOTICE](NOTICE).

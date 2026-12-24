@@ -5,15 +5,28 @@ function scan() { // evaluated in each frame
   const W = window.__fw || (window.__fw = { ids: new WeakMap(), n: 0 });
   const out = [], sel = 'input,textarea,[contenteditable=""],[contenteditable=true]', skip = /^(hidden|checkbox|radio|button|submit|reset|file|image|range|color|date|time|month|week|datetime-local)$/;
   const roots = [document]; for (let i = 0; i < roots.length && i < 40; i++) for (const e of roots[i].querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot);
-  const all = roots.flatMap(r => [...r.querySelectorAll(sel)]), hasPw = all.some(e => e.type === 'password');
+  const all = roots.flatMap(r => [...r.querySelectorAll(sel)]), hintOf = e => [e.autocomplete, e.name, e.id, e.getAttribute('aria-label'), e.placeholder].join(' ').toLowerCase();
+  // Payment card fields. They are often type=tel, so this has to win over the input type.
+  const cardNumber = /cc-?num|card-?_? ?(number|num|no)\b|credit.?card|debit.?card|\b(\d{4} ){3}\d{4}\b/, notCard = /gift|loyalty|reward|member|library|identity/;
+  const cards = all.some(e => { const h = hintOf(e); return /\bcc-/.test(h) || (cardNumber.test(h) && !notCard.test(h)); });
+  const card = h => {
+    if (/one-time/.test(h) || (notCard.test(h) && !/\bcc-/.test(h))) return null;
+    const own = cards || /card/.test(h), year = /yyyy/.test(h) ? '4' : '';
+    if (/cc-csc|\bcv[cv]2?\b|cvc|cvv|card.?verification/.test(h) || (own && /security.?code|\bcsc\b/.test(h))) return 'cc-csc';
+    if (/cc-exp-month/.test(h) || (own && /exp\w*[-_ ]?(month|mm)\b(?!.*(yy|year))/.test(h))) return 'cc-exp-month';
+    if (/cc-exp-year/.test(h) || (own && /exp\w*[-_ ]?(year|yy|yyyy)\b/.test(h))) return 'cc-exp-year';
+    if (/cc-exp/.test(h) || (own && /expir|exp.?date|\bexp\b|mm ?\/ ?yy/.test(h))) return 'cc-exp' + year;
+    if (/cc-(name|given|family)/.test(h) || (own && /name.?on.?card|card.?holder|cardname/.test(h))) return 'cc-name';
+    return cardNumber.test(h) ? 'cc-number' : null;
+  };
   for (const e of all) {
     if (out.length >= 40 || (e.tagName === 'INPUT' && skip.test(e.type)) || e.disabled || e.readOnly) continue;
     const b = e.getBoundingClientRect(); if (b.width < 20 || b.height < 10 || b.bottom <= 0 || b.right <= 0 || b.top >= innerHeight || b.left >= innerWidth) continue;
     const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.pointerEvents === 'none') continue;
     const x = Math.min(Math.max(b.left + b.width / 2, 1), innerWidth - 1), y = Math.min(Math.max(b.top + b.height / 2, 1), innerHeight - 1);
     const hit = e.getRootNode().elementFromPoint(x, y); if (hit && hit !== e && !e.contains(hit) && !(hit.closest && hit.closest('label') && hit.closest('label').contains(e)) && !hit.contains(e)) continue;
-    const hint = [e.autocomplete, e.name, e.id, e.getAttribute('aria-label'), e.placeholder].join(' ').toLowerCase();
-    const kind = e.type === 'password' ? (/new-password/.test(hint) ? 'new' : 'password') : /one-time|otp|verification.?code/.test(hint) ? 'otp' : e.type === 'email' || /user|email|login/.test(hint) ? (e.type === 'email' ? 'email' : 'username') : e.tagName !== 'INPUT' ? 'multi' : /^(tel|number|search|url)$/.test(e.type) ? e.type : e.inputMode === 'numeric' ? 'number' : 'text';
+    const hint = hintOf(e);
+    const kind = card(hint) || (e.type === 'password' ? (/new-password/.test(hint) ? 'new' : 'password') : /one-time|otp|verification.?code/.test(hint) ? 'otp' : e.type === 'email' || /user|email|login/.test(hint) ? (e.type === 'email' ? 'email' : 'username') : e.tagName !== 'INPUT' ? 'multi' : /^(tel|number|search|url)$/.test(e.type) ? e.type : e.inputMode === 'numeric' ? 'number' : 'text');
     if (!W.ids.has(e)) W.ids.set(e, ++W.n);
     out.push([W.ids.get(e), kind, b.left, b.top, b.width, b.height].map(v => typeof v === 'number' ? Math.round(v) : v));
   }

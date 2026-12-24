@@ -14,6 +14,10 @@ async function call(name, args) {
 }
 const until = async (fn, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(300)) { const v = await fn().catch(() => null); if (v) return v; } return null; };
 const LOGIN = `<body style="margin:0;font:20px sans-serif"><form onsubmit="event.preventDefault();document.title='sent'"><p><input id=u type=email autocomplete=username placeholder=Email style="width:300px;height:40px"><p><input id=p type=password autocomplete=current-password placeholder=Password style="width:300px;height:40px"><p><button style="width:200px;height:50px">Sign in</button></form><div style="height:3000px">`;
+// A checkout where every field is type=tel, as many are, plus a real phone field and a card number inside a frame.
+const FRAME = `<input name=cardnumber type=tel placeholder="1234 1234 1234 1234" style="width:250px;height:30px">`;
+const CARD = `<body style="margin:0;font:18px sans-serif">` + [['n', 'name=cardNumber'], ['e', 'name=expiry placeholder="MM / YY" maxlength=5'], ['c', 'name=securityCode aria-label="Security code"'], ['t', 'name=phone autocomplete=tel']]
+  .map(([id, a]) => `<p><input id=${id} type=tel ${a} style="width:300px;height:36px">`).join('') + `<p><input id=a name=city style="width:300px;height:36px"><p><iframe width=300 height=60 srcdoc='${FRAME}'></iframe>`;
 (async () => {
   await call('browser_session', { action: 'open' });
   await call('browser_navigate', { url: 'data:text/html;charset=utf-8,' + encodeURIComponent(LOGIN) });
@@ -43,6 +47,25 @@ const LOGIN = `<body style="margin:0;font:20px sans-serif"><form onsubmit="event
   check('viewer keeps no typed values', (await u.inputValue()) + (await p.inputValue()) === '');
   const fields = await (await fetch(link.split('?')[0] + 'fields')).text();
   check('field positions carry no contents', !/Test\.User|S3cret/.test(fields), fields);
+
+  // Payment cards: managers send each value several times as ordinary typed text, sometimes reformatted.
+  await call('browser_navigate', { url: 'data:text/html;charset=utf-8,' + encodeURIComponent(CARD) });
+  const ov = ac => page.locator(`#ov input[autocomplete="${ac}"]`);
+  check('card fields recognised', await until(async () => await ov('cc-number').count() === 2 && await ov('cc-exp').count() === 1 && await ov('cc-csc').count() === 1), await page.locator('#ov input').evaluateAll(l => l.map(e => e.name)));
+  const phone = page.locator('#ov input[name^="tel-"]'), city = page.locator('#ov input[name^="text-"]');
+  check('phone field is still a phone field', await phone.count() === 1);
+  const fill = (l, values) => l.evaluate(async (e, values) => { e.focus(); for (const v of values) { e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 400)); } }, values);
+  await fill(ov('cc-number').first(), ['4242424242424242', '4242 4242 4242 4242', '4242424242424242']);
+  await fill(ov('cc-exp'), ['12/2031', '12/2031', '12/2031']);
+  await fill(ov('cc-csc'), ['123', '123', '123']);
+  await fill(phone, ['07700900123', '07700900123', '07700900123']);
+  await fill(city, ['London', 'London', 'London']);
+  await fill(ov('cc-number').last(), ['5555555555554444', '5555555555554444', '5555555555554444']);
+  await city.evaluate(async e => { e.focus(); for (const v of [...' aa']) { e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); await new Promise(r => setTimeout(r, 60)); } });
+  const card = () => call('browser_evaluate', { function: '() => [..."necta"].map(i => document.getElementById(i).value).concat(document.querySelector("iframe").contentDocument.querySelector("input").value).join("|")' });
+  const want = '4242424242424242|12/31|123|07700900123|London aa|5555555555554444';
+  check('each value arrives exactly once', await until(async () => (await card()).includes(want)), await card()); await wait(1500);
+  check('and stays that way', (await card()).includes(want), await card());
   await call('browser_session', { action: 'open', view: 'desktop' });
   check('view follows back to desktop', await until(() => page.evaluate(() => { const v = document.querySelector('#neko video'); return v.videoWidth > v.videoHeight; })));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

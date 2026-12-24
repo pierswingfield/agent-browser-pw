@@ -139,7 +139,7 @@
   window.addEventListener('touchcancel', () => { g = null; }, true);
   for (const ev of ['mousedown', 'mouseup', 'mousemove', 'contextmenu']) window.addEventListener(ev, e => { const n = $('neko'); if (pic() && n && n.contains(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   // ---- native fields: one real input over each remote field. Contents are forwarded as key presses and cleared at once. ----
-  const AC = { username: 'username', email: 'username', password: 'current-password', new: 'new-password', otp: 'one-time-code' }, MODE = { number: 'numeric', otp: 'numeric', tel: 'tel', search: 'search', url: 'url', email: 'email' };
+  const AC = { username: 'username', email: 'username', password: 'current-password', new: 'new-password', otp: 'one-time-code', 'cc-number': 'cc-number', 'cc-exp': 'cc-exp', 'cc-exp4': 'cc-exp', 'cc-exp-month': 'cc-exp-month', 'cc-exp-year': 'cc-exp-year', 'cc-csc': 'cc-csc', 'cc-name': 'cc-name' }, MODE = { 'cc-number': 'numeric', 'cc-exp': 'numeric', 'cc-exp4': 'numeric', 'cc-exp-month': 'numeric', 'cc-exp-year': 'numeric', 'cc-csc': 'numeric', number: 'numeric', otp: 'numeric', tel: 'tel', search: 'search', url: 'url', email: 'email' };
   const known = new Map(); let gone = 0;
   const centre = f => [Math.round(f.box[0] + f.box[2] / 2), Math.round(f.box[1] + f.box[3] / 2)];
   let remoteFocus = null, sureAt = 0;
@@ -163,10 +163,14 @@
     if (el.tagName === 'INPUT') el.type = kind === 'password' || kind === 'new' ? 'password' : kind === 'email' ? 'email' : 'text';
     el.name = kind + '-' + id; el.id = 'f-' + kind + '-' + id; el.autocomplete = AC[kind] || 'off'; if (MODE[kind]) el.inputMode = MODE[kind];
     for (const a of ['autocapitalize', 'autocorrect']) el.setAttribute(a, 'off'); el.spellcheck = false;
-    // Password managers send the whole value as ordinary typed text, several times over: replace the field, and ignore repeats.
-    const flush = e => { const v = el.value; if (!v) return; el.value = '';
+    // Password managers send the whole value as ordinary typed text, several times over and sometimes reformatted: ignore the repeats
+    // everywhere, and replace what is there in fields that are only ever filled whole (logins, codes, cards).
+    const plain = kind === 'text' || kind === 'multi' || kind === 'search', same = v => kind === 'cc-number' || kind === 'tel' ? v.replace(/\D/g, '') : v;
+    const flush = e => { let v = el.value; if (!v) return; el.value = '';
+      if (kind === 'cc-exp') v = v.replace(/^(\d\d?)\s*[/-]\s*20(\d\d)$/, '$1/$2'); // MM/YYYY would be cut off by a MM/YY field
       const how = (e && e.inputType) || '', login = kind in AC, fill = [...v].length > 1 && (login || !/^insert(Text|CompositionText|FromPaste|FromDictation|FromComposition)$/.test(how));
-      if (fill) { if (f.last === v && Date.now() - f.lastAt < 4000) { f.lastAt = Date.now(); return; } f.last = v; f.lastAt = Date.now(); setTimeout(() => { if (Date.now() - f.lastAt >= 4000) f.last = null; }, 9000); }
+      if ([...v].length > 1) { const key = same(v), gap = plain && !fill ? 2000 : 4000; if (f.last === key && Date.now() - f.lastAt < gap) { f.lastAt = Date.now(); return; } f.last = key; f.lastAt = Date.now(); setTimeout(() => { if (Date.now() - f.lastAt >= 4000) f.last = null; }, 9000); }
+      else f.last = null; // real typing in between, so the same text again is meant
       run(async i => { if (fill) await fillInto(i, f, v); else if (await ensure(i, f)) await type(i, v); }); };
     el.addEventListener('compositionstart', () => { f.composing = true; }); el.addEventListener('compositionend', e => { f.composing = false; flush({ inputType: 'insertText' }); });
     el.addEventListener('input', e => { if (!f.composing) flush(e); }); el.addEventListener('change', () => flush(null));
