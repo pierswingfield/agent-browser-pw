@@ -16,7 +16,9 @@ RUN python3 -m venv /opt/camou && /opt/camou/bin/pip install --no-cache-dir -r /
 USER pwuser
 # Profiles always use a Windows fingerprint, so the Linux and macOS font sets are dropped (about 1 GB).
 ARG CAMOUFOX_VERSION=official/159.0-beta.48
-RUN /opt/camou/bin/python -m camoufox fetch "$CAMOUFOX_VERSION" \
+# The optional token only avoids GitHub's anonymous download limit; it is not kept in the image.
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
+    /opt/camou/bin/python -m camoufox fetch "$CAMOUFOX_VERSION" \
     && cd "$(/opt/camou/bin/python -W ignore -m camoufox path)" \
     && find . -path '*/fonts/*' -type d \( -name L -o -name M -o -name LM \) -prune -exec rm -rf {} + \
     && test -n "$(find . -name camoucat-bin)"

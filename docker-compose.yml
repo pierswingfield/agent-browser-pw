@@ -23,7 +23,7 @@ x-viewer-env: &viewer-env
 
 services:
   browser:
-    build: ./browser
+    build: { context: ./browser, secrets: [github_token] }
     image: agent-browser-pw
     init: true
     ipc: shareable
@@ -111,6 +111,9 @@ services:
     ports:
       - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_3:-52113}:${WEBRTC_PORT_3:-52113}/udp"
       - "${WEBRTC_IP:-127.0.0.1}:${WEBRTC_PORT_3:-52113}:${WEBRTC_PORT_3:-52113}/tcp"
+
+secrets:
+  github_token: { environment: GITHUB_TOKEN }
 
 volumes:
   profiles:

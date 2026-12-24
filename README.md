@@ -112,6 +112,7 @@ To connect from another container, join it to the `agent-browser-pw_default` net
 - **After a reboot,** run `docker compose up -d` if a viewer has not come back. Docker cannot restart viewers before the browser they attach to.
 - **Update** with `git pull && docker compose up -d --build`. Profiles are kept.
 - **Back up** the `agent-browser-pw_profiles` volume. It contains live logins, so treat it like a password.
+- **If a build fails with "rate limit exceeded",** wait an hour, or set `GITHUB_TOKEN` in your shell to any GitHub token and build again.
 - **Upgrading Camoufox:** saved fingerprints point to an exact browser build. After changing `CAMOUFOX_VERSION`, reset your Camoufox projects.
 - **Test** a running stack with `python3 tests/smoke.py`.
 
